@@ -26,7 +26,7 @@ If Vite uses a different port, set the test URL, for example `URL=http://localho
 
 ## Presenter walkthrough
 
-1. Open **Explore Circles**. Expand **Demo Mode** and select **Reset demo**, then **Reset now**. This replaces this app's saved Circles, personal orders, addresses, favourites and demo preferences. Return home to begin the pitch.
+1. Open **Explore Circles**. Expand **Demo Mode** and select **Reset Demo**, then **Reset now**. This replaces this app's saved Circles, personal orders, addresses, favourites and demo preferences. Return home to begin the pitch.
 2. Open the bell and select **Join Order** on Rahul’s invitation. The five-person Hostel Gang has a common delivery window and three independent restaurants.
 3. Show **Savings breakdown**. Rahul and Neha have ₹506 of confirmed McDonald’s orders, Priya has ₹299 at Domino’s and Aman has ₹329 at Biryani Blues. ₹1,134 unlocks ₹50 for the group plus ₹25.30 at McDonald’s. Expand a paid receipt to show how shares are allocated.
 4. Go back. Use **Browse restaurants** to add one McChicken at McDonald’s. Return via **Add to Circle Order**. Repeat at Domino’s with three Farmhouse pizzas. Neither unpaid basket affects the confirmed total.

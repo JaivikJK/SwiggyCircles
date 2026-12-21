@@ -1076,3 +1076,36 @@ main > section.receipt {
     animation: none !important;
   }
 }
+.resetDialog {
+  margin: auto;
+  width: min(90vw, 390px);
+  padding: 22px;
+  border: 0;
+  border-radius: 20px;
+  color: inherit;
+  box-shadow: 0 14px 60px #0002;
+}
+.resetDialog::backdrop {
+  background: #17131970;
+}
+.resetDialog p {
+  margin: 12px 0 18px;
+}
+.resetDialog button {
+  min-height: 44px;
+}
+.resetSuccess {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #106841;
+  background: #eaf9f0;
+  padding: 14px;
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+.resetSuccess svg {
+  flex-shrink: 0;
+}

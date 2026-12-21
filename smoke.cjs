@@ -21,10 +21,25 @@ const { chromium } = require("playwright"),
   };
   const order = () =>
     p.evaluate(() => JSON.parse(localStorage["circles-v2"])[0].order);
+  const snapshot = () =>
+    p.evaluate(() =>
+      Object.fromEntries(
+        [
+          "circles-v2",
+          "perspective",
+          "current",
+          "personal-v2",
+          "address",
+          "likes",
+          "read",
+        ].map((k) => [k, JSON.parse(localStorage[k])]),
+      ),
+    );
   try {
     await p.clock.install();
     await p.goto(process.env.URL || "http://localhost:5173");
     await click("Explore Circles");
+    const baseline = await snapshot();
     await click("Join Order");
     await see("₹1,134");
     await p.screenshot({ path: "/tmp/circle-order.png" });
@@ -77,11 +92,56 @@ const { chromium } = require("playwright"),
     await click("Alerts");
     await see("dispatched");
     await see("delivered");
+    await as("Priya");
+    await p.evaluate(() => {
+      localStorage.groups = JSON.stringify([
+        { name: "Legacy", members: ["Rahul"] },
+      ]);
+      localStorage.single = "{}";
+      localStorage.unrelated = "keep";
+    });
+    const completed = await snapshot();
     await tools();
-    await click("Reset demo");
+    await click("Reset Demo");
+    await p.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+    assert.deepEqual(await snapshot(), completed);
+
+    await click("Reset Demo");
     await click("Reset now");
+    await see("Demo reset successfully");
     await see("Join Order");
-    assert.equal((await order()).paid.length, 4);
+    const restored = await snapshot();
+    const fresh = restored["circles-v2"][0].order;
+    assert.notEqual(fresh.id, first.id);
+    assert.ok(fresh.end > first.end);
+    assert.equal(Object.keys(fresh.tickets).length, 3);
+    assert.deepEqual(
+      await p.evaluate(() => [
+        localStorage.groups,
+        localStorage.single,
+        localStorage.unrelated,
+      ]),
+      [undefined, undefined, "keep"],
+    );
+    const normalize = (v) => {
+      const state = structuredClone(v),
+        o = state["circles-v2"][0].order;
+      o.events = o.events.map((e) => e.text.split(" · ")[0]);
+      o.tickets = Object.keys(o.tickets);
+      for (const key of ["slot", "end", "delivery", "id"]) delete o[key];
+      return state;
+    };
+    assert.deepEqual(normalize(restored), normalize(baseline));
+    await p.reload();
+    await click("Explore Circles");
+    await see("Join Order");
+    assert.deepEqual(await snapshot(), restored);
+    await click("Join Order");
+    await see("₹1,134");
+    await see("₹75.30 saved together");
+    await click("Track orders");
+    await see("0 of 3 delivered");
+    await p.getByRole("button", { name: "Circles", exact: true }).click();
     await click("Create Circle");
     await p.fill('[placeholder="Circle name"]', "Test");
     await p.locator("label.line").filter({ hasText: "Rahul" }).click();
@@ -118,9 +178,9 @@ const { chromium } = require("playwright"),
     await click("View cart");
     await click("Simulate payment");
     await see("Payment successful");
-    await click("Circles");
+    await p.getByRole("button", { name: "Circles", exact: true }).click();
     await tools();
-    await click("Reset demo");
+    await click("Reset Demo");
     await click("Reset now");
     await click("Join Order");
     await click("Savings breakdown");

@@ -1,9 +1,8 @@
 import { Demo } from "./Demo";
-import { restore } from "./storage";
+import { loadDemo, resetDemo, resetKey, DemoState } from "./storage";
 import { cancel, leave, ledger, log } from "./engine";
 import { Journey, Window } from "./CircleOrder";
 import {
-  demo,
   users,
   Circle,
   edit,
@@ -54,8 +53,8 @@ import {
   Order,
   Cart,
 } from "./data";
-function saved<T>(key: string, init: T) {
-  const [v, set] = useState<T>(() => restore(key, init));
+function useSaved<K extends keyof DemoState>(key: K, initial: DemoState) {
+  const [v, set] = useState<DemoState[K]>(() => initial[key]);
   useEffect(() => {
     try {
       localStorage.setItem(key, JSON.stringify(v));
@@ -121,36 +120,65 @@ function Row({ children }: { children: ReactNode }) {
     <div className="flex items-center justify-between gap-2">{children}</div>
   );
 }
-function App() {
-  const [seed] = useState(() => {
-    const initial = demo();
-    const legacy = restore("groups", []) as {
-      name: string;
-      members: string[];
-    }[];
-    for (const c of legacy) {
-      const existing = initial.find((x) => x.name === c.name);
-      if (existing)
-        existing.members = Array.from(
-          new Set([...existing.members, ...c.members]),
-        );
-      else initial.push({ name: c.name, members: [users[0], ...c.members] });
+function Root() {
+  const [session, setSession] = useState(() => ({
+    initial: loadDemo(),
+    revision: 0,
+  }));
+  useEffect(() => {
+    function sync(e: StorageEvent) {
+      if (e.key === resetKey && e.newValue) window.location.reload();
     }
-    return initial;
-  });
-  const [groups, setGroups] = saved<Circle[]>("circles-v2", seed);
-  const [who, switchUser] = saved("perspective", users[0]);
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+  function reset() {
+    const initial = resetDemo();
+    document.body.classList.remove("unsaved");
+    setSession((s) => ({ initial, revision: s.revision + 1 }));
+    window.scrollTo(0, 0);
+  }
+  return (
+    <App
+      key={session.revision}
+      initial={session.initial}
+      afterReset={session.revision > 0}
+      onReset={reset}
+    />
+  );
+}
+function App({
+  initial,
+  afterReset,
+  onReset,
+}: {
+  initial: DemoState;
+  afterReset: boolean;
+  onReset: () => void;
+}) {
+  const [groups, setGroups] = useSaved("circles-v2", initial);
+  const [who, switchUser] = useSaved("perspective", initial);
   const [now, tick] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => tick(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  const [reset, confirmReset] = useState(false);
-  const [id, select] = saved("current", 0),
-    [singles, setSingles] = saved<Record<string, Order>>("personal-v2", {}),
-    [addr, address] = saved("address", places[0]),
-    [likes, like] = saved<number[]>("likes", []);
-  const [history, setHistory] = useState(["home"]),
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [notice, showNotice] = useState(afterReset);
+  const [resetFailed, showFailure] = useState(false);
+  useEffect(() => {
+    if (afterReset) {
+      const timer = setTimeout(() => showNotice(false), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [afterReset]);
+  const [id, select] = useSaved("current", initial),
+    [singles, setSingles] = useSaved("personal-v2", initial),
+    [addr, address] = useSaved("address", initial),
+    [likes, like] = useSaved("likes", initial);
+  const [history, setHistory] = useState(
+      afterReset ? ["home", "circles"] : ["home"],
+    ),
     page = history.at(-1)!;
   const [r, rest] = useState(0),
     [q, query] = useState(""),
@@ -161,7 +189,6 @@ function App() {
     [busy, B] = useState(false);
   const trail = useRef<{ id: number; r: number }[]>([]);
   const go = (p: string) => {
-    confirmReset(false);
     if (
       p === "order" &&
       ["browse", "menu", "paid", "bill"].includes(page) &&
@@ -513,47 +540,50 @@ function App() {
         : [],
     )
     .sort((a, b) => b.at - a.at);
-  const [read, mark] = saved<Record<string, number>>("read", {});
+  const [read, mark] = useSaved("read", initial);
   useEffect(() => {
     if (page === "notifications")
       mark((prev) => ({ ...prev, [who]: Date.now() }));
   }, [page, who, feed.length]);
-  const resetButton = reset ? (
-    <section>
-      Replace all demo Circles, carts and receipts with the original scenario?
-      <Row>
-        <button onClick={() => confirmReset(false)}>Cancel</button>
-        <button
-          className="link"
-          onClick={() => {
-            setGroups(demo());
-            setSingles({});
-            address(places[0]);
-            like([]);
-            query("");
-            F("");
-            M([]);
-            N("");
-            E("");
-            rest(0);
-            tick(Date.now());
-            confirmReset(false);
-            mark({});
-            switchUser(users[0]);
-            select(0);
-            trail.current = [];
-            setHistory(["home", "circles"]);
-            window.scrollTo(0, 0);
-          }}
-        >
-          Reset now
-        </button>
-      </Row>
-    </section>
-  ) : (
-    <button className="link" onClick={() => confirmReset(true)}>
-      Reset demo
-    </button>
+  const resetButton = (
+    <>
+      <button
+        className="link"
+        onClick={() => {
+          showFailure(false);
+          dialog.current?.showModal();
+        }}
+      >
+        Reset Demo
+      </button>
+      <dialog className="resetDialog" ref={dialog} aria-labelledby="resetTitle">
+        <h3 id="resetTitle">Restore Hostel Gang?</h3>
+        <p>
+          This replaces all Circles, orders, payments, notifications and
+          preferences in this browser with the original five-member demo.
+        </p>
+        {resetFailed && (
+          <p role="alert">Reset failed. Allow site storage and try again.</p>
+        )}
+        <Row>
+          <button autoFocus onClick={() => dialog.current?.close()}>
+            Cancel
+          </button>
+          <button
+            className="link"
+            onClick={() => {
+              try {
+                onReset();
+              } catch {
+                showFailure(true);
+              }
+            }}
+          >
+            Reset now
+          </button>
+        </Row>
+      </dialog>
+    </>
   );
   const switcher = (
     <details className="demo" key={page}>
@@ -571,7 +601,7 @@ function App() {
                 patch({ order: join(session, n) });
               switchUser(n);
               E("");
-              confirmReset(false);
+
               trail.current = [];
               setHistory([
                 "home",
@@ -696,6 +726,12 @@ function App() {
           {home && nav}
         </header>
         <main className={home || page === "browse" ? "wide" : ""}>
+          {notice && (
+            <div className="resetSuccess" role="status">
+              <CheckCircle2 size={18} /> Demo reset successfully. Hostel Gang is
+              ready.
+            </div>
+          )}
           {!home && switcher}
           {session && ["menu", "browse"].includes(page) && (
             <div className="notice">
@@ -1400,4 +1436,4 @@ function Tracking({
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(<Root />);

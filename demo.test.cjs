@@ -26,7 +26,7 @@ const { chromium } = require("playwright"),
   };
   const reset = async () => {
     await tools();
-    await click("Reset demo");
+    await click("Reset Demo");
     await click("Reset now");
     await see("Join Order");
   };
